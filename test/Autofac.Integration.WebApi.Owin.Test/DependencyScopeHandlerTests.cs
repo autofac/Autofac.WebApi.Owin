@@ -11,18 +11,7 @@ namespace Autofac.Integration.WebApi.Owin.Test;
 public class DependencyScopeHandlerTests
 {
     [Fact]
-    public async Task SendAsync_NullRequest()
-    {
-        var handler = new DependencyScopeHandler();
-        var invoker = new HttpMessageInvoker(handler);
-
-        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() => invoker.SendAsync(null, CancellationToken.None));
-
-        Assert.Equal("request", exception.ParamName);
-    }
-
-    [Fact]
-    public async Task SendAsync_LifetimeScopeInOwinContext()
+    public async Task SendAsync_InnerHandlerAwaitThrows()
     {
         var request = new HttpRequestMessage();
         var context = new OwinContext();
@@ -31,19 +20,45 @@ public class DependencyScopeHandlerTests
         var container = new ContainerBuilder().Build();
         context.Set(Constants.OwinLifetimeScopeKey, container);
 
-        AutofacWebApiDependencyScope? scope = null;
-        var fakeHandler = new FakeInnerHandler(r =>
+        var fakeHandler = new FakeInnerHandler(async _ => await Task.Factory.StartNew<HttpResponseMessage>(() =>
         {
-            scope = (AutofacWebApiDependencyScope)r.Properties[HttpPropertyKeys.DependencyScope];
-            return new HttpResponseMessage(HttpStatusCode.OK);
-        });
+            throw new DivideByZeroException();
+        }));
         var handler = new DependencyScopeHandler { InnerHandler = fakeHandler };
         var invoker = new HttpMessageInvoker(handler);
-        await invoker.SendAsync(request, CancellationToken.None);
+        var task = invoker.SendAsync(request, CancellationToken.None);
 
-        // checking if the handler was in fact called
-        Assert.NotNull(scope);
-        Assert.Equal(container, scope.LifetimeScope);
+        Assert.Contains(HttpPropertyKeys.DependencyScope, request.Properties);
+        await Assert.ThrowsAsync<AggregateException>(() => task);
+        Assert.DoesNotContain(HttpPropertyKeys.DependencyScope, request.Properties);
+    }
+
+    [Fact]
+    public async Task SendAsync_InnerHandlerAwaits()
+    {
+        var request = new HttpRequestMessage();
+        var context = new OwinContext();
+        request.Properties.Add("MS_OwinContext", context);
+
+        var container = new ContainerBuilder().Build();
+        context.Set(Constants.OwinLifetimeScopeKey, container);
+
+        var flag = new AutoResetEvent(false);
+        var fakeHandler = new FakeInnerHandler(async _ => await Task.Factory.StartNew(() =>
+        {
+            flag.WaitOne();
+            Assert.Contains(HttpPropertyKeys.DependencyScope, request.Properties);
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        }));
+
+        var handler = new DependencyScopeHandler { InnerHandler = fakeHandler };
+        var invoker = new HttpMessageInvoker(handler);
+        var task = invoker.SendAsync(request, CancellationToken.None);
+
+        Assert.Contains(HttpPropertyKeys.DependencyScope, request.Properties);
+        flag.Set();
+        await task;
+        Assert.DoesNotContain(HttpPropertyKeys.DependencyScope, request.Properties);
     }
 
     [Fact]
@@ -66,34 +81,6 @@ public class DependencyScopeHandlerTests
                 return new HttpResponseMessage(HttpStatusCode.OK);
             });
         });
-        var handler = new DependencyScopeHandler { InnerHandler = fakeHandler };
-        var invoker = new HttpMessageInvoker(handler);
-        var task = invoker.SendAsync(request, CancellationToken.None);
-
-        Assert.Contains(HttpPropertyKeys.DependencyScope, request.Properties);
-        flag.Set();
-        await task;
-        Assert.DoesNotContain(HttpPropertyKeys.DependencyScope, request.Properties);
-    }
-
-    [Fact]
-    public async Task SendAsync_InnerHandlerAwaits()
-    {
-        var request = new HttpRequestMessage();
-        var context = new OwinContext();
-        request.Properties.Add("MS_OwinContext", context);
-
-        var container = new ContainerBuilder().Build();
-        context.Set(Constants.OwinLifetimeScopeKey, container);
-
-        var flag = new AutoResetEvent(false);
-        var fakeHandler = new FakeInnerHandler(async _ => await Task.Factory.StartNew(() =>
-        {
-            flag.WaitOne();
-            Assert.Contains(HttpPropertyKeys.DependencyScope, request.Properties);
-            return new HttpResponseMessage(HttpStatusCode.OK);
-        }));
-
         var handler = new DependencyScopeHandler { InnerHandler = fakeHandler };
         var invoker = new HttpMessageInvoker(handler);
         var task = invoker.SendAsync(request, CancellationToken.None);
@@ -131,7 +118,7 @@ public class DependencyScopeHandlerTests
     }
 
     [Fact]
-    public async Task SendAsync_InnerHandlerAwaitThrows()
+    public async Task SendAsync_LifetimeScopeInOwinContext()
     {
         var request = new HttpRequestMessage();
         var context = new OwinContext();
@@ -140,17 +127,30 @@ public class DependencyScopeHandlerTests
         var container = new ContainerBuilder().Build();
         context.Set(Constants.OwinLifetimeScopeKey, container);
 
-        var fakeHandler = new FakeInnerHandler(async _ => await Task.Factory.StartNew<HttpResponseMessage>(() =>
+        AutofacWebApiDependencyScope? scope = null;
+        var fakeHandler = new FakeInnerHandler(r =>
         {
-            throw new DivideByZeroException();
-        }));
+            scope = (AutofacWebApiDependencyScope)r.Properties[HttpPropertyKeys.DependencyScope];
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        });
         var handler = new DependencyScopeHandler { InnerHandler = fakeHandler };
         var invoker = new HttpMessageInvoker(handler);
-        var task = invoker.SendAsync(request, CancellationToken.None);
+        await invoker.SendAsync(request, CancellationToken.None);
 
-        Assert.Contains(HttpPropertyKeys.DependencyScope, request.Properties);
-        await Assert.ThrowsAsync<AggregateException>(() => task);
-        Assert.DoesNotContain(HttpPropertyKeys.DependencyScope, request.Properties);
+        // checking if the handler was in fact called
+        Assert.NotNull(scope);
+        Assert.Equal(container, scope.LifetimeScope);
+    }
+
+    [Fact]
+    public async Task SendAsync_NullRequest()
+    {
+        var handler = new DependencyScopeHandler();
+        var invoker = new HttpMessageInvoker(handler);
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() => invoker.SendAsync(null, CancellationToken.None));
+
+        Assert.Equal("request", exception.ParamName);
     }
 
     private class FakeInnerHandler : HttpMessageHandler
