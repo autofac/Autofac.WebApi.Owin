@@ -8,10 +8,10 @@ using Microsoft.Owin;
 
 namespace Autofac.Integration.WebApi.Owin.Test;
 
-public class DependencyScopeHandlerFixture
+public class DependencyScopeHandlerTests
 {
     [Fact]
-    public async Task InvokeMethodThrowsExceptionIfRequestNull()
+    public async Task SendAsync_NullRequest()
     {
         var handler = new DependencyScopeHandler();
         var invoker = new HttpMessageInvoker(handler);
@@ -22,7 +22,7 @@ public class DependencyScopeHandlerFixture
     }
 
     [Fact]
-    public async Task AddsAutofacDependencyScopeToHttpRequestMessage()
+    public async Task SendAsync_LifetimeScopeInOwinContext()
     {
         var request = new HttpRequestMessage();
         var context = new OwinContext();
@@ -47,7 +47,7 @@ public class DependencyScopeHandlerFixture
     }
 
     [Fact]
-    public async Task RemoveAutofacDependencyScopeAfterTaskExecutes_Task()
+    public async Task SendAsync_InnerHandlerReturnsTask()
     {
         var request = new HttpRequestMessage();
         var context = new OwinContext();
@@ -77,7 +77,7 @@ public class DependencyScopeHandlerFixture
     }
 
     [Fact]
-    public async Task RemoveAutofacDependencyScopeAfterTaskExecutes_AsyncAwait()
+    public async Task SendAsync_InnerHandlerAwaits()
     {
         var request = new HttpRequestMessage();
         var context = new OwinContext();
@@ -105,7 +105,7 @@ public class DependencyScopeHandlerFixture
     }
 
     [Fact]
-    public void RemoveAutofacDependencyScopeEvenIfTaskThrows_Task()
+    public void SendAsync_InnerHandlerTaskThrows()
     {
         var request = new HttpRequestMessage();
         var context = new OwinContext();
@@ -131,7 +131,7 @@ public class DependencyScopeHandlerFixture
     }
 
     [Fact]
-    public async Task RemoveAutofacDependencyScopeEvenIfTaskThrows_AsyncAwait()
+    public async Task SendAsync_InnerHandlerAwaitThrows()
     {
         var request = new HttpRequestMessage();
         var context = new OwinContext();

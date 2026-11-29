@@ -7,10 +7,10 @@ using Owin;
 
 namespace Autofac.Integration.WebApi.Owin.Test;
 
-public class AutofacWebApiAppBuilderExtensionsFixture
+public class AutofacWebApiAppBuilderExtensionsTests
 {
     [Fact]
-    public void UseAutofacWebApiAddsDelegatingHandler()
+    public void UseAutofacWebApi_NewConfiguration()
     {
         var app = new AppBuilder();
         var configuration = new HttpConfiguration();
@@ -21,7 +21,7 @@ public class AutofacWebApiAppBuilderExtensionsFixture
     }
 
     [Fact]
-    public void UseAutofacWebApiWillOnlyAddDelegatingHandlerOnce()
+    public void UseAutofacWebApi_CalledTwice()
     {
         var app = new AppBuilder();
         var configuration = new HttpConfiguration();
